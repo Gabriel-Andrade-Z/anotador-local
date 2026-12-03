@@ -1,0 +1,11 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  background: #09090b; /* zinc-950 */
+  color: #e4e4e7; /* zinc-200 */
+  font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+}
