@@ -52,7 +52,5 @@ node_modules
 .env.local
 .env
 *.db
-*.sqlite
 *.sqlite-journal
-public/dataset_raw/*
 !public/dataset_raw/.gitkeep
