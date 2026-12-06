@@ -42,15 +42,11 @@ yarn-error.log*
 next-env.d.ts
 
 # dados locais do anotador
-database.sqlite*
 .cache/
-public/dataset_raw/*
-!public/dataset_raw/.gitkeep
-
-node_modules
-.next
-.env.local
-.env
-*.db
+*.sqlite
 *.sqlite-journal
+*.db-journal
+
+# manter a pasta dataset_raw no git, mas nao subir as 13 mil imagens no repositório
+public/dataset_raw/*
 !public/dataset_raw/.gitkeep
