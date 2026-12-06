@@ -62,8 +62,10 @@ const g = globalThis as unknown as { __anotadorDb?: Database.Database };
 
 export function getDb(): Database.Database {
   if (g.__anotadorDb) return g.__anotadorDb;
-  if (!fs.existsSync(DB_PATH)) throw new DbMissingError();
-  const db = new Database(DB_PATH, { fileMustExist: true });
+  
+  // Cria o arquivo database.sqlite automaticamente se ele não existir
+  const db = new Database(DB_PATH);
+  
   db.pragma("journal_mode = WAL"); // leitores não bloqueiam o escritor (3 anotadores ao mesmo tempo)
   db.pragma("busy_timeout = 5000"); // se outro processo (ex.: ingest.py) estiver gravando, espera até 5 s
   db.pragma("synchronous = NORMAL"); // seguro com WAL e bem mais rápido nas gravações
