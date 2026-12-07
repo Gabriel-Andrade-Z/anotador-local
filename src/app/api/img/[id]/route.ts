@@ -22,21 +22,13 @@ const MIME: Record<string, string> = {
   ".tiff": "image/tiff",
 };
 
-/**
- * GET /api/img/:id?v=gray             → miniatura 600 px em ESCALA DE CINZA (WebP)
- * GET /api/img/:id?v=gray&original=1  → imagem em tamanho real, em ESCALA DE CINZA (PNG, sem perdas)
- *
- * Os anotadores enxergam a peça como o modelo vai enxergar (1 canal de luminância).
- * A conversão é feita no servidor (sharp) — menos bytes pelo túnel — e o cartão ainda
- * aplica `grayscale` via CSS como garantia. Os arquivos em dataset_raw/ NÃO são alterados,
- * e a exportação (.zip) continua levando os originais.
- */
-export async function GET(req: NextRequest, ctx: RouteContext<"/api/img/[id]">) {
-  const id = Number((await ctx.params).id);
+export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const { id: idStr } = await ctx.params;
+  const id = Number(idStr);
   if (!Number.isInteger(id)) return jsonError(400, "id inválido.");
 
   try {
-    const filename = getFilename(id);
+    const filename = await getFilename(id); // <--- Adicionado await
     if (!filename) return jsonError(404, "Imagem não encontrada no banco.");
 
     const src = path.resolve(DATASET_DIR, filename);
@@ -49,7 +41,6 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/img/[id]">) 
       return jsonError(404, `Arquivo ausente em ${DATASET_DIR}: ${filename}`);
     }
 
-    // Formato que o sharp não lê: entrega o arquivo como está (o CSS do cartão aplica o cinza).
     const sendRaw = async () =>
       new Response(new Uint8Array(await fs.readFile(src)), {
         headers: { "Content-Type": MIME[path.extname(src).toLowerCase()] ?? "application/octet-stream", ...CACHE_HEADERS },
@@ -64,7 +55,6 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/img/[id]">) 
       }
     }
 
-    // Miniatura em cache no disco (sufixo _g = versão em cinza; as antigas coloridas são ignoradas).
     const thumb = path.join(THUMB_DIR, `${id}_${Math.round(stat.mtimeMs)}_g.webp`);
     let data: Buffer;
     try {
@@ -72,7 +62,7 @@ export async function GET(req: NextRequest, ctx: RouteContext<"/api/img/[id]">) 
     } catch {
       try {
         data = await sharp(src)
-          .rotate() // respeita a orientação EXIF
+          .rotate()
           .resize(THUMB_SIZE, THUMB_SIZE, { fit: "inside", withoutEnlargement: true })
           .grayscale()
           .webp({ quality: 82 })

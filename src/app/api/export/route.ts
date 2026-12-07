@@ -5,14 +5,12 @@ import JSZip from "jszip";
 import { handleError } from "@/lib/api";
 import type { NextRequest } from "next/server";
 import { DATASET_DIR, listForExport } from "@/lib/db";
-import { labelsCsv } from "@/lib/labels";
+import { labelsCsv, type RawVotesRow } from "@/lib/labels";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Stream "preguiçoso": só abre o arquivo quando o JSZip chega nele.
- * (fs.createReadStream abre o arquivo na hora — com milhares de imagens
- * isso esgotaria o limite de arquivos abertos do sistema.)
  */
 function lazyFileStream(file: string): Readable {
   let inner: fs.ReadStream | null = null;
@@ -39,24 +37,14 @@ function timestamp() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
 }
 
-/**
- * GET /api/export → dataset_<data>.zip
- *   images/<arquivo>   cópia dos ORIGINAIS de public/dataset_raw/
- *   labels.csv         nome da imagem,voto1,voto2,voto3,classe
- *
- * Entram todas as imagens com PELO MENOS 1 voto. Quem não votou aparece como
- * NaN. A coluna `classe` segue a regra de finalClass()
- * em src/lib/labels.ts. Para gerar os tensores, rode scripts/export_tensors.py.
- *
- * GET /api/export?completas=1 → só as imagens com os 3 votos (comportamento antigo).
- *
- * O zip é gerado em streaming: os arquivos são lidos do disco aos poucos,
- * então funciona mesmo com milhares de imagens sem estourar a memória.
- */
 export async function GET(req: NextRequest) {
   try {
     const onlyComplete = req.nextUrl.searchParams.get("completas") === "1";
-    const rows = listForExport(!onlyComplete); // padrão: imagens com pelo menos 1 voto
+    // partial = true significa incluir imagens com pelo menos 1 voto.
+    // Se onlyComplete for true, partial será false (exige os 3 votos).
+    const partial = !onlyComplete;
+
+    const rows: RawVotesRow[] = await listForExport(partial);
 
     if (rows.length === 0) {
       return new Response(
@@ -80,11 +68,8 @@ export async function GET(req: NextRequest) {
       zip.file("arquivos_ausentes.txt", missing.map((r) => r.filename).join("\n") + "\n");
     }
 
-    // Imagens já são comprimidas: STORE é bem mais rápido que DEFLATE e quase do mesmo tamanho.
     const nodeStream = zip.generateNodeStream({ type: "nodebuffer", streamFiles: true, compression: "STORE" });
 
-    // Converte o stream do JSZip em stream Web, respeitando a velocidade do download
-    // (pausa a geração quando o navegador/túnel ainda não consumiu o que foi enviado).
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
         nodeStream.on("data", (chunk: Buffer) => {
