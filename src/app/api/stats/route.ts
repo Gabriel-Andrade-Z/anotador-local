@@ -3,10 +3,10 @@ import { getStats } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-/** GET /api/stats — progresso global e por usuário. */
 export async function GET() {
   try {
-    return Response.json(getStats());
+    const stats = await getStats();
+    return Response.json(stats);
   } catch (err) {
     return handleError(err);
   }
