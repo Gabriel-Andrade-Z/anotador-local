@@ -5,10 +5,15 @@ import type { QueueImage, Stats, UndoneAction, Vote } from "./types";
 import { USERS, type UserId } from "./users";
 
 export const DATASET_DIR = path.resolve(
-  process.cwd(),
+  /*turbopackIgnore: true*/ process.cwd(),
   process.env.DATASET_DIR || path.join("public", "dataset_raw"),
 );
 
+export class DbMissingError extends Error {
+  constructor() {
+    super(`Erro de conexão com o banco de dados. Verifique a variável DATABASE_URL.`);
+  }
+}
 // Conexão via String PostgreSQL da Supabase (DATABASE_URL)
 const connectionString = process.env.DATABASE_URL || "postgresql://postgres:PDCmo2627ABC@db.ecyixzvetujggxroqayl.supabase.co:5432/postgres";
 
