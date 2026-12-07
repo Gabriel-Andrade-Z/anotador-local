@@ -1,8 +1,12 @@
 import postgres from "postgres";
 import path from "node:path";
+import dns from "node:dns";
 import type { RawVotesRow } from "./labels";
 import type { QueueImage, Stats, UndoneAction, Vote } from "./types";
 import { USERS, type UserId } from "./users";
+
+// Força o Node.js a resolver hostnames em IPv4
+dns.setDefaultResultOrder("ipv4first");
 
 export const DATASET_DIR = path.resolve(
   /*turbopackIgnore: true*/ process.cwd(),
@@ -14,8 +18,10 @@ export class DbMissingError extends Error {
     super(`Erro de conexão com o banco de dados. Verifique a variável DATABASE_URL.`);
   }
 }
-// Conexão via String PostgreSQL da Supabase (DATABASE_URL)
-const connectionString = process.env.DATABASE_URL || "postgresql://postgres:PDCmo2627ABC@db.ecyixzvetujggxroqayl.supabase.co:5432/postgres";
+
+const connectionString =
+  process.env.DATABASE_URL ||
+  "postgresql://postgres.ecyixzvetujggxroqayl:PDCmov2627ABC@aws-0-us-west-2.pooler.supabase.com:6543/postgres";
 
 const g = globalThis as unknown as { __anotadorSql?: postgres.Sql };
 
@@ -27,6 +33,7 @@ export function getSql(): postgres.Sql {
     max: 10,
     idle_timeout: 20,
     connect_timeout: 10,
+    fetch_types: false,
   });
 
   g.__anotadorSql = sql;
@@ -42,7 +49,7 @@ function voteColumn(user: UserId): string {
 export async function nextImages(user: UserId, exclude: number[], limit: number): Promise<QueueImage[]> {
   const sql = getSql();
   const col = voteColumn(user);
-  
+
   const fresh = await sql<{ id: number; filename: string }[]>`
     SELECT i.id, i.filename
       FROM images i
@@ -50,9 +57,9 @@ export async function nextImages(user: UserId, exclude: number[], limit: number)
        AND NOT EXISTS (SELECT 1 FROM skips s WHERE s.user_id = ${user} AND s.image_id = i.id)
        AND i.id NOT IN ${sql(exclude.length > 0 ? exclude : [-1])}
      ORDER BY (
-       (CASE WHEN i.user_a IS NOT NULL THEN 1 ELSE 0 END) +
-       (CASE WHEN i.user_b IS NOT NULL THEN 1 ELSE 0 END) +
-       (CASE WHEN i.user_c IS NOT NULL THEN 1 ELSE 0 END)
+       (CASE WHEN i."userA_vote" IS NOT NULL THEN 1 ELSE 0 END) +
+       (CASE WHEN i."userB_vote" IS NOT NULL THEN 1 ELSE 0 END) +
+       (CASE WHEN i."userC_vote" IS NOT NULL THEN 1 ELSE 0 END)
      ) ASC, RANDOM()
      LIMIT ${limit}
   `;
@@ -187,10 +194,10 @@ export async function getStats(): Promise<Stats> {
   const sql = getSql();
   const [row] = await sql`
     SELECT COUNT(*)::int AS total,
-           COALESCE(SUM(CASE WHEN user_a IS NOT NULL AND user_b IS NOT NULL AND user_c IS NOT NULL THEN 1 ELSE 0 END), 0)::int AS completed,
-           COUNT(user_a)::int AS user_a_count,
-           COUNT(user_b)::int AS user_b_count,
-           COUNT(user_c)::int AS user_c_count
+           COALESCE(SUM(CASE WHEN "userA_vote" IS NOT NULL AND "userB_vote" IS NOT NULL AND "userC_vote" IS NOT NULL THEN 1 ELSE 0 END), 0)::int AS completed,
+           COUNT("userA_vote")::int AS user_a_count,
+           COUNT("userB_vote")::int AS user_b_count,
+           COUNT("userC_vote")::int AS user_c_count
       FROM images
   `;
 
@@ -209,16 +216,16 @@ export async function listForExport(partial = true): Promise<RawVotesRow[]> {
   const sql = getSql();
   if (partial) {
     return await sql<RawVotesRow[]>`
-      SELECT filename, user_a AS "userA_vote", user_b AS "userB_vote", user_c AS "userC_vote"
+      SELECT filename, "userA_vote", "userB_vote", "userC_vote"
         FROM images
-       WHERE user_a IS NOT NULL OR user_b IS NOT NULL OR user_c IS NOT NULL
+       WHERE "userA_vote" IS NOT NULL OR "userB_vote" IS NOT NULL OR "userC_vote" IS NOT NULL
        ORDER BY filename
     `;
   }
   return await sql<RawVotesRow[]>`
-    SELECT filename, user_a AS "userA_vote", user_b AS "userB_vote", user_c AS "userC_vote"
+    SELECT filename, "userA_vote", "userB_vote", "userC_vote"
       FROM images
-     WHERE user_a IS NOT NULL AND user_b IS NOT NULL AND user_c IS NOT NULL
+     WHERE "userA_vote" IS NOT NULL AND "userB_vote" IS NOT NULL AND "userC_vote" IS NOT NULL
      ORDER BY filename
   `;
 }
