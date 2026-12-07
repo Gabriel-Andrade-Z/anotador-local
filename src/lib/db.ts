@@ -34,6 +34,7 @@ export function getSql(): postgres.Sql {
     idle_timeout: 20,
     connect_timeout: 10,
     fetch_types: false,
+    prepare: false, // OBRIGATÓRIO para funcionar com o Transaction Pooler (porta 6543)
   });
 
   g.__anotadorSql = sql;
