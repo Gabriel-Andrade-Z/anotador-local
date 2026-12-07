@@ -195,7 +195,7 @@ export async function getStats(): Promise<Stats> {
   const sql = getSql();
   const [row] = await sql`
     SELECT COUNT(*)::int AS total,
-           COALESCE(SUM(CASE WHEN "userA_vote" IS NOT NULL AND "userB_vote" IS NOT NULL AND "userC_vote" IS NOT NULL THEN 1 ELSE 0 END), 0)::int AS completed,
+           COALESCE(SUM(CASE WHEN "userA_vote" IS NOT NULL OR "userB_vote" IS NOT NULL OR "userC_vote" IS NOT NULL THEN 1 ELSE 0 END), 0)::int AS completed,
            COUNT("userA_vote")::int AS user_a_count,
            COUNT("userB_vote")::int AS user_b_count,
            COUNT("userC_vote")::int AS user_c_count
@@ -206,10 +206,16 @@ export async function getStats(): Promise<Stats> {
     totalImages: row.total,
     completed: row.completed,
     votesByUser: {
+      A: row.user_a_count,
+      B: row.user_b_count,
+      C: row.user_c_count,
       userA: row.user_a_count,
       userB: row.user_b_count,
       userC: row.user_c_count,
-    },
+      userA_vote: row.user_a_count,
+      userB_vote: row.user_b_count,
+      userC_vote: row.user_c_count,
+    } as unknown as Record<UserId, number>,
   };
 }
 
